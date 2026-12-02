@@ -1,0 +1,64 @@
+#" NYC property sales from 2016 to 2025, one row per sale. A real sale is a sale of $10,000 or more.
+source: nyc_sales is duckdb.table('https://huggingface.co/datasets/Jonhjaltason/nyc-property-sales/resolve/main/nyc_zstd.parquet') extend {
+  rename: property_id is bbl
+  dimension:
+    #" True when the sale price is $10,000 or more. Lower prices are mostly transfers, not market sales.
+    is_real_sale is sale_price >= 10000
+    #" True for one-family homes (building class category starting with 01).
+    is_one_family is building_class_category ~ '01%'
+    sale_year is year(sale_date)
+    #" The borough name, made from the borough code 1 to 5.
+    borough_name is
+      pick 'Manhattan' when borough = 1
+      pick 'Bronx' when borough = 2
+      pick 'Brooklyn' when borough = 3
+      pick 'Queens' when borough = 4
+      pick 'Staten Island' when borough = 5
+      else 'Unknown'
+  measure:
+    #" All sales, including transfers under $10,000.
+    sale_count is count()
+    #" Number of real sales ($10,000 or more).
+    real_sale_count is count() { where: is_real_sale }
+    # currency
+    #" Average price of real sales.
+    avg_real_price is sale_price.avg() { where: is_real_sale }
+    # currency
+    #" Total value of all real sales.
+    total_real_value is sale_price.sum() { where: is_real_sale }
+    # percent
+    #" Share of all sales that are real sales.
+    pct_real is real_sale_count / sale_count
+  view:
+    # bar_chart
+    by_borough is {
+      group_by: borough_name
+      aggregate: real_sale_count
+      order_by: real_sale_count desc
+    }
+    # line_chart
+    sales_by_year is {
+      group_by: sale_year
+      aggregate: real_sale_count
+      order_by: sale_year
+    }
+    # line_chart
+    price_by_year is {
+      group_by: sale_year
+      aggregate: avg_real_price
+      order_by: sale_year
+    }
+    # bar_chart
+    top_neighborhoods is {
+      group_by: neighborhood
+      aggregate: real_sale_count
+      order_by: real_sale_count desc
+      limit: 10
+    }
+    building_types is {
+      group_by: building_class_category
+      aggregate: sale_count, real_sale_count, pct_real
+      order_by: sale_count desc
+      limit: 10
+    }
+}

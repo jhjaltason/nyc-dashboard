@@ -1,0 +1,31 @@
+##! experimental.givens
+import "nyc.malloy"
+
+// Dashboard filter menus. Each one is a filter<T> given; dashboards apply them
+// with `where: field ~ $GIVEN`. An empty value (f'') means "no filter".
+given:
+  # label="Borough" control=select suggest { query=borough_suggest dimension=borough_name }
+  BOROUGH :: filter<string> is f''
+  # label="Building type" control=multiselect suggest { query=building_type_suggest dimension=building_class_category }
+  BUILDING_TYPE :: filter<string> is f''
+  # label="Sale year" range_min=2016 range_max=2025
+  SALE_YEAR :: filter<number> is f'[2016 to 2025]'
+
+// Options for the Borough menu (narrowed by the building type and year picks).
+query: borough_suggest is nyc_sales -> {
+  where:
+    building_class_category ~ $BUILDING_TYPE,
+    sale_year ~ $SALE_YEAR
+  group_by: borough_name
+  order_by: borough_name
+}
+
+// Options for the Building type menu (narrowed by the borough and year picks).
+query: building_type_suggest is nyc_sales -> {
+  where:
+    borough_name ~ $BOROUGH,
+    sale_year ~ $SALE_YEAR
+  group_by: building_class_category
+  order_by: building_class_category
+  limit: 500
+}

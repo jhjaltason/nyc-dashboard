@@ -1,0 +1,4 @@
+##" NYC Department of Finance property sales, 2016–2025: one row per sale, with real-sale (≥ $10,000) counts, prices and values by borough, neighborhood, building type and year.
+
+// The published query surface: only what this file exports is live.
+import { nyc_sales } from "nyc.malloy"

@@ -1,0 +1,40 @@
+##! experimental.givens
+import "../nyc.malloy"
+import "../givens.malloy"
+
+#" NYC property sales 2016–2025: real-sale volume, prices, neighborhoods and boroughs.
+# artifact { title="NYC Property Sales Overview" } dashboard { columns=6 }
+query: overview is nyc_sales -> {
+  where:
+    borough_name ~ $BOROUGH,
+    building_class_category ~ $BUILDING_TYPE,
+    sale_year ~ $SALE_YEAR
+  # colspan=3
+  aggregate:
+    # label="Real sales"
+    real_sale_count
+    # label="Average real price"
+    avg_real_price
+    # label="Total real value"
+    total_real_value
+    # label="Share of sales that are real"
+    pct_real
+  # colspan=3
+  nest:
+    // How have real sales and prices changed over time?
+    # break
+    # line_chart { x=sale_year y=real_sale_count } label="Real sales by year"
+    sales_by_year
+    # line_chart { x=sale_year y=avg_real_price } label="Average real price by year"
+    price_by_year
+    // Which neighborhoods have the most real sales?
+    # bar_chart { x=neighborhood y=real_sale_count } label="Top 10 neighborhoods by real sales"
+    top_neighborhoods
+    // How do the boroughs compare?
+    # bar_chart { x=borough_name y=real_sale_count } label="Real sales by borough"
+    by_borough
+    # colspan=6 label="Borough comparison"
+    borough_comparison is by_borough + {
+      aggregate: avg_real_price, total_real_value, pct_real
+    }
+}
