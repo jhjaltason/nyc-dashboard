@@ -12,8 +12,8 @@
 //            sorted by the gap. Examples → a small table.
 //   CLARIFY  Plain words everywhere; the chart title states the takeaway and
 //            is written from the data. Model A gray, Model B one blue accent.
-//   VERIFY   Homes, no menu picked: n = 133,705; off by $1,428,703 (A) vs
-//            $948,711 (B); within 20%: 8.4% (A) vs 25.9% (B). Re-checked
+//   VERIFY   Homes, no menu picked: n = 133,705; off by $1,019,105 (A) vs
+//            $948,711 (B); within 20%: 14.8% (A) vs 25.9% (B). Re-checked
 //            straight from docs/nyc_eval.parquet with DuckDB.
 //
 // The page is drawn by the sibling model_eval.jsx.
