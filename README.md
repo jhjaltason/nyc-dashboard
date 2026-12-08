@@ -6,20 +6,20 @@ Malloy dashboards about property sales in New York City from 2016 to 2025, and a
 
 ## The decision (Assignment 6)
 
-**Should we guess a New York home's price with Model B (the average for similar homes in the same borough) instead of Model A (the New York average for homes)?**
+**Should we guess a New York home's price with Model B (similar homes in the same neighborhood, adjusted for size and price growth) instead of Model A (the New York median home price)?**
 
-Short answer: **for homes, Model B is better, but still rough, and not in Manhattan.** The main dashboard looks at homes only (one, two and three family homes, condos and co-ops), because that is what a real estate agent prices. For 133,705 home sales in 2023–2025, Model B is off by about $949,000 per home and Model A by about $1.02 million. Model B lands within 20% of the real price for 26 out of 100 homes, Model A for 15 out of 100. Model B works best in Staten Island and the Bronx, and does worse than Model A in Manhattan.
+Short answer: **for homes, yes: Model B is better in every borough, but it is still a rough guess.** The main dashboard looks at homes only (one, two and three family homes, condos and co-ops), because that is what a real estate agent prices. For 133,705 home sales in 2023–2025, Model B is off by about $725,000 per home and Model A by about $917,000. Model B lands within 20% of the real price for 39 out of 100 homes, Model A for 25 out of 100. In dollars, Model B helps most in Brooklyn and Manhattan and least in Staten Island.
 
 ## The two models
 
 | | How it guesses a price |
 |---|---|
-| **Model A** | One NYC-wide average from the training years. For a **home**, the average price of homes only ($1,232,714); for any other sale (offices, stores, parking, …), the average of all real sales ($1,901,664). Every home gets the same guess. |
-| **Model B** | The average real sale price for the same **borough and building type** in the training years. If that group had fewer than 30 training sales, Model B uses the all-property NYC average ($1,901,664) instead. |
+| **Model A** (simple baseline) | One NYC-wide **median** price from the training years. For a **home**, the median price of homes ($685,000); for any other sale (offices, stores, parking, …), the median of all real sales ($711,000). Every home gets the same guess. |
+| **Model B** (similar homes in the same neighborhood, adjusted for size and price growth) | 1. The training **median** price for the same **neighborhood and type of home**. If that group had fewer than 30 training sales, the same **borough** and type; if that also had fewer than 30, Model A's price. 2. For one, two and three family homes with known gross square feet: instead the median **price per square foot** for the same neighborhood (else borough) and type, times the home's square feet, with the same 30-sale rules. 3. Times the **price growth** in the training years: median 2022 price / median 2016–2022 price (×1.166 for homes). The `pred_b_method` column says which rule priced each sale. |
 
 - **Training years:** 2016 to 2022. Both models are built only from real sales in these years.
 - **Test years:** 2023 to 2025. Every accuracy number is measured on real sales in these years only (n = 153,529 test sales).
-- `scripts/build_eval.py` builds both models and writes `docs/nyc_eval.parquet`: every sale, with the two guesses (`pred_a`, `pred_b`) and a `train` / `test` label.
+- `scripts/build_eval.py` builds both models and writes `docs/nyc_eval.parquet`: every sale, with the two guesses (`pred_a`, `pred_b`), the rule Model B used (`pred_b_method`), gross square feet, and a `train` / `test` label. Nothing from 2023–2025 is used to build either model.
 
 ## The measures
 
@@ -32,13 +32,13 @@ Short answer: **for homes, Model B is better, but still rough, and not in Manhat
 | **Gap** | Model A's error minus Model B's (for % within 20%: B minus A). Above 0 means Model B is better | Higher |
 | **n** | The number of test sales behind a number | |
 
-MAPE is very high for both models (for homes: 144% and 115%). Both guess an average price, so a cheap sale just over $10,000 can be off by thousands of percent. MAE and "% within 20%" are less affected by this.
+MAPE is higher than you might expect (for homes: 75% and 66%) because a cheap sale just over $10,000 guessed at a typical price can be off by thousands of percent. MAE and "% within 20%" are less affected by this.
 
 | With no menu picked | Homes: Model A | Homes: Model B | All property: Model A | All property: Model B |
 |---|---|---|---|---|
-| MAE | $1,019,105 | $948,711 | $1,963,943 | $2,132,874 |
-| MAPE | 143.8% | 115.1% | 182.1% | 211.0% |
-| % within 20% | 14.8% | 25.9% | 14.5% | 24.3% |
+| MAE | $916,692 | $725,184 | $1,895,965 | $1,675,683 |
+| MAPE | 74.6% | 66.4% | 88.1% | 104.1% |
+| % within 20% | 24.8% | 38.6% | 23.1% | 36.2% |
 | n | 133,705 | 133,705 | 153,529 | 153,529 |
 
 ## The dashboards
@@ -90,7 +90,7 @@ For Assignment 5 I chose **Option B (data at a public URL)**: the model read the
 ## How I checked the numbers
 
 - **Overview:** with no menu picked, the dashboard shows **568,541 real sales** in total. This matches my query in the semantic model.
-- **Model evaluation (homes):** with no menu picked, the dashboard shows **133,705 home sales**, and MAE is $1,019,105 for Model A and $948,711 for Model B; within 20%: 14.8% vs 25.9%. The all-property note shows 153,529 sales, $1,963,943 and $2,132,874. I checked these with a separate DuckDB query on `docs/nyc_eval.parquet`. They match exactly.
+- **Model evaluation (homes):** with no menu picked, the dashboard shows **133,705 home sales**, and MAE is $916,692 for Model A and $725,184 for Model B; within 20%: 24.8% vs 38.6%. The all-property note shows 153,529 sales, $1,895,965 and $1,675,683. I checked these with a separate DuckDB query on `docs/nyc_eval.parquet`. They match exactly. I also recomputed one Model B guess for each rule by hand from the training sales, and they match to the cent.
 - **Example sales:** for each borough, I took its most common type of home and the 2023–2025 sale whose price equals that group's median price, so the examples are typical, not extreme.
 
 ## Running it yourself

@@ -1,4 +1,4 @@
-##" NYC Department of Finance property sales, 2016–2025: real-sale (≥ $10,000) counts and prices by borough, neighborhood, building type and year, plus Model A (NYC-wide average: homes-only for homes) vs. Model B (borough + building type average) price-estimate accuracy on 2023–2025 sales.
+##" NYC Department of Finance property sales, 2016–2025: real-sale (≥ $10,000) counts and prices by borough, neighborhood, building type and year, plus Model A (the NYC median price) vs. Model B (similar homes in the same neighborhood, adjusted for size and price growth) price-estimate accuracy on 2023–2025 sales.
 
 // The published query surface: only what this file exports is live.
 // nyc_sales is the one source people should query; givens and dashboard

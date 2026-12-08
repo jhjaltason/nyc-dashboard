@@ -12,15 +12,15 @@
 //            sorted by the gap. Examples → a small table.
 //   CLARIFY  Plain words everywhere; the chart title states the takeaway and
 //            is written from the data. Model A gray, Model B one blue accent.
-//   VERIFY   Homes, no menu picked: n = 133,705; off by $1,019,105 (A) vs
-//            $948,711 (B); within 20%: 14.8% (A) vs 25.9% (B). Re-checked
+//   VERIFY   Homes, no menu picked: n = 133,705; off by $916,692 (A) vs
+//            $725,184 (B); within 20%: 24.8% (A) vs 38.6% (B). Re-checked
 //            straight from docs/nyc_eval.parquet with DuckDB.
 //
 // The page is drawn by the sibling model_eval.jsx.
 import "../nyc.malloy"
 import "../givens.malloy"
 
-#" Can a simple formula guess what a New York home sells for? Model A (the New York average) vs. Model B (the average for similar homes in the same borough), tested on 2023–2025 home sales.
+#" Can a simple formula guess what a New York home sells for? Model A (the New York median home price) vs. Model B (similar homes in the same neighborhood, adjusted for size and price growth), tested on 2023–2025 home sales.
 # artifact { title="Can a simple formula guess what a New York home sells for?" }
 query: model_eval is nyc_sales -> model_scorecard + {
   where:

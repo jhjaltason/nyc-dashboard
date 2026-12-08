@@ -8,8 +8,8 @@ import { Controls, VegaChart, useQuery } from "@malloyyo/dashboard";
 
 const GRAY = "#9ca3af"; // Model A
 const ACCENT = "#2563eb"; // Model B
-const LABEL_A = "Model A: New York average";
-const LABEL_B = "Model B: similar homes, same borough";
+const LABEL_A = "Model A: New York median price";
+const LABEL_B = "Model B: similar homes in the same neighborhood, adjusted for size and price growth";
 
 // ---------- plain number formatting ----------
 // "about $949,000" / "about $1.43 million"
@@ -76,7 +76,7 @@ function chartSpec(nRows) {
         field: "model",
         title: null,
         scale: { domain: [LABEL_A, LABEL_B], range: [GRAY, ACCENT] },
-        legend: { orient: "top", direction: "horizontal", labelLimit: 300 },
+        legend: { orient: "top", direction: "vertical", labelLimit: 600 },
       },
       tooltip: [
         { field: "borough_name", title: "Borough" },
@@ -171,8 +171,8 @@ function Meaning({ r, all }) {
       </p>
       <p style={item}>
         <b>MAPE</b> (mean absolute percentage error) = how many percent a guess is off, on average: Model A{" "}
-        {pct(r.mape_a)}, Model B {pct(r.mape_b)}. It looks huge because a cheap sale guessed at an average price can be
-        off by thousands of percent.
+        {pct(r.mape_a)}, Model B {pct(r.mape_b)}. It is higher than you might expect because a cheap sale guessed at
+        a typical price can be off by thousands of percent.
       </p>
       <p style={item}>
         <b>Within 20%</b> = the share of close guesses, within 20% of the real price: Model A {pct(r.pct_within_20_a)},
@@ -211,8 +211,10 @@ export default function Dashboard({ dashboard, givens }) {
       {/* b. two plain sentences */}
       <p style={{ fontSize: 16, lineHeight: 1.55, margin: "0 0 16px", maxWidth: 760 }}>
         We tested two ways of guessing a home's price on real sales from 2023 to 2025.{" "}
-        <b style={{ color: "var(--dash-muted)" }}>Model A</b> guesses the New York average for every home.{" "}
-        <b style={{ color: ACCENT }}>Model B</b> guesses the average for similar homes in the same borough.
+        <b style={{ color: "var(--dash-muted)" }}>Model A</b> guesses the same price for every home: the New York
+        median home price.{" "}
+        <b style={{ color: ACCENT }}>Model B</b> guesses from similar homes in the same neighborhood, adjusted for size and
+        price growth.
       </p>
 
       <Controls />

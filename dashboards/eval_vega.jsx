@@ -6,8 +6,8 @@ import { Controls, VegaChart, useQuery } from "@malloyyo/dashboard";
 
 const GRAY = "#9ca3af"; // Model A: neutral
 const ACCENT = "#2563eb"; // Model B: the one accent color
-const MODEL_A = "Model A: New York average";
-const MODEL_B = "Model B: similar homes, same borough";
+const MODEL_A = "Model A: New York median price";
+const MODEL_B = "Model B: similar homes in the same neighborhood, adjusted for size and price growth";
 
 
 // Action title from the data, the same words as the main dashboard's chart.
@@ -68,7 +68,7 @@ function spec(nRows) {
         field: "model",
         title: null,
         scale: { domain: [MODEL_A, MODEL_B], range: [GRAY, ACCENT] },
-        legend: { orient: "top", direction: "horizontal", labelLimit: 300 },
+        legend: { orient: "top", direction: "vertical", labelLimit: 600 },
       },
       tooltip: [
         { field: "borough_name", title: "Borough" },
@@ -95,10 +95,10 @@ export default function Dashboard({ dashboard, givens }) {
       <Controls />
       {error && <pre style={{ color: "var(--dash-danger, crimson)", whiteSpace: "pre-wrap" }}>{error}</pre>}
       <p style={{ color: "var(--dash-muted)", fontSize: 13, lineHeight: 1.5 }}>
-        Homes only, real sales from 2023 to 2025. Model A guesses the New York average for every home; Model B
-        guesses the average for similar homes in the same borough. Bars show how far off each model is per home, on
-        average (shorter is better); the borough where Model B helps most is on top. Hover for the gap and the number
-        of home sales (n).
+        Homes only, real sales from 2023 to 2025. Model A guesses the same price for every home: the New York median
+        home price. Model B guesses from similar homes in the same neighborhood, adjusted for size and price growth.
+        Bars show how far off each model is per home, on average (shorter is better); the borough where Model B helps
+        most is on top. Hover for the gap and the number of home sales (n).
       </p>
       <VegaChart spec={spec(rows.length)} data={rows} style={{ opacity: loading ? 0.5 : 1 }} />
     </div>

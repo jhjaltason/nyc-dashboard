@@ -1,10 +1,11 @@
 ##! experimental.access_modifiers
-##" NYC Department of Finance property sales, 2016–2025, with two price-estimate models (NYC-wide average vs. borough + building type average) for checking how well each would price a property.
+##" NYC Department of Finance property sales, 2016–2025, with two price-estimate models (Model A: the NYC median price; Model B: similar homes in the same neighborhood, adjusted for size and price growth) for checking how well each would price a property.
 
-#" One row per NYC property sale (2016–2025): real-sale counts and prices, plus how accurately Model A (NYC-wide average: of homes for a home, of all property otherwise) and Model B (borough + building type average) price real sales.
+#" One row per NYC property sale (2016–2025): real-sale counts and prices, plus how accurately Model A (the NYC median price) and Model B (similar homes in the same neighborhood, adjusted for size and price growth) price real sales.
 #(agent) A real sale is a sale of $10,000 or more. Lower prices are mostly transfers (for example between family members), not market sales. Every price and accuracy measure already filters to real sales; only `sale_count` and `pct_real` count all sales.
 #(agent) Model accuracy is only measured on the test years 2023 to 2025. Both models were built from 2016–2022 real sales, so the accuracy measures (mae_*, mape_*, pct_within_20_*, bias_*) already filter to real test-year sales; filtering a query to 2016–2022 makes them empty, by design.
-#(agent) Model A predicts one NYC-wide 2016–2022 average real price: for a home sale (is_home) the average of home sales only ($1,232,714), for any other sale the average of all real sales ($1,901,664). Model B predicts the 2016–2022 average real price for the sale's borough and building type, and uses the all-property average ($1,901,664) when that segment had fewer than 30 training sales. Lower MAE and MAPE are better; a higher pct_within_20 is better; bias above 0 means the model guesses too high.
+#(agent) Model A (the simple baseline) predicts one NYC-wide 2016–2022 MEDIAN real price: for a home sale (is_home) the median of home sales ($685,000), for any other sale the median of all real sales ($711,000).
+#(agent) Model B ("similar homes in the same neighborhood, adjusted for size and price growth") starts from the 2016–2022 MEDIAN price for the same neighborhood and type of home; if that group had fewer than 30 training sales, the same borough and type; if that also had fewer than 30, Model A's price. For one, two and three family homes with known gross square feet, it instead uses the median price per square foot for the same neighborhood (else borough) and type, times the home's square feet, with the same 30-sale rules. It then multiplies by the price growth from training years only: median 2022 price / median 2016–2022 price (×1.166 for homes, ×1.167 for other sales). pred_b_method says which rule priced each sale. For non-home sales, "type" means the building type. Lower MAE and MAPE are better; a higher pct_within_20 is better; bias above 0 means the model guesses too high.
 #(agent) To compare the models, put the _a and _b versions of a measure side by side, e.g. `aggregate: mae_a, mae_b`, or use the `model_comparison` view.
 #(agent) The main model evaluation dashboard (model_eval) measures homes only: filter with `where: is_home`. Homes are what a real estate agent prices; offices, stores, parking spaces and other non-home property would distort the answer. When someone asks how good the models are for homes, or "for a home", use `where: is_home`; quote all-property numbers only when asked, and say so.
 source: nyc_sales is duckdb.table('docs/nyc_eval.parquet') include {
@@ -21,6 +22,10 @@ source: nyc_sales is duckdb.table('docs/nyc_eval.parquet') include {
     total_units
     #" Date the sale closed.
     sale_date
+    #" Gross square feet of the building (floor area). NULL when the city did not record it or recorded 0, which is common for condos and co-ops. Model B uses it for one, two and three family homes.
+    gross_square_feet
+    #" Which rule Model B used to price this sale: 'neighborhood price per sq ft', 'borough price per sq ft', 'neighborhood median price', 'borough median price' or 'Model A price' (when no group had 30 training sales). NULL for non-real sales.
+    pred_b_method
   internal:
     #" Raw building class category text. 2016 rows have two spaces after the code; use the cleaned building_class_category instead.
     building_class_category_raw is building_class_category
@@ -33,9 +38,9 @@ source: nyc_sales is duckdb.table('docs/nyc_eval.parquet') include {
     sale_price
     #" 'train' for 2016–2022 sales, 'test' for 2023–2025 sales.
     split
-    #" Model A prediction: the 2016–2022 NYC-wide average real price of homes for a home sale ($1,232,714), or of all real sales for any other sale ($1,901,664). NULL for non-real sales.
+    #" Model A prediction: the 2016–2022 NYC-wide MEDIAN real price of homes for a home sale ($685,000), or of all real sales for any other sale ($711,000). NULL for non-real sales.
     pred_a
-    #" Model B prediction: the 2016–2022 average real price for the same borough and building type, or the all-property NYC-wide average ($1,901,664) if that segment had fewer than 30 training sales (NULL for non-real sales).
+    #" Model B prediction: similar homes in the same neighborhood, adjusted for size and price growth. The 2016–2022 median price (or, for one to three family homes with known square feet, median price per square foot × square feet) for the same neighborhood and type, falling back to borough and type, then Model A, when a group had fewer than 30 training sales; times the 2016–2022 price growth (median 2022 / median 2016–2022). See pred_b_method. NULL for non-real sales.
     pred_b
 } extend {
   dimension:

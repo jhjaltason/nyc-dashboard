@@ -65,17 +65,17 @@ function Chart({ rows }) {
       marker: { color },
     });
     const data = [
-      trace("Model A: New York average", "mae_a", GRAY),
-      trace("Model B: similar homes, same borough", "mae_b", ACCENT),
+      trace("Model A: New York median price", "mae_a", GRAY),
+      trace("Model B: similar homes in the same neighborhood, adjusted for size and price growth", "mae_b", ACCENT),
     ];
     const layout = {
       barmode: "group",
       height: Math.max(220, rows.length * 56 + 110),
-      margin: { l: 110, r: 20, t: 40, b: 50 },
+      margin: { l: 110, r: 20, t: 70, b: 50 },
       paper_bgcolor: "rgba(0,0,0,0)",
       plot_bgcolor: "rgba(0,0,0,0)",
       font: { family: "system-ui, -apple-system, sans-serif", size: 12, color: "#6b7280" },
-      legend: { orientation: "h", x: 0, y: 1.12, traceorder: "normal" },
+      legend: { orientation: "v", x: 0, y: 1.02, yanchor: "bottom", traceorder: "normal" },
       xaxis: {
         title: { text: "How far off the guess is, per home, on average (shorter is better)" },
         rangemode: "tozero", // bars start at zero
@@ -109,10 +109,10 @@ export default function Dashboard({ dashboard, givens }) {
       <Controls />
       {error && <pre style={{ color: "var(--dash-danger, crimson)", whiteSpace: "pre-wrap" }}>{error}</pre>}
       <p style={{ color: "var(--dash-muted)", fontSize: 13, lineHeight: 1.5 }}>
-        Homes only, real sales from 2023 to 2025. Model A guesses the New York average for every home; Model B
-        guesses the average for similar homes in the same borough. Bars show how far off each model is per home, on
-        average (shorter is better); the borough where Model B helps most is on top. Hover for the gap and the number
-        of home sales (n).
+        Homes only, real sales from 2023 to 2025. Model A guesses the same price for every home: the New York median
+        home price. Model B guesses from similar homes in the same neighborhood, adjusted for size and price growth.
+        Bars show how far off each model is per home, on average (shorter is better); the borough where Model B helps
+        most is on top. Hover for the gap and the number of home sales (n).
       </p>
       <div style={{ opacity: loading ? 0.5 : 1 }}>{rows.length > 0 && <Chart rows={rows} />}</div>
     </div>
