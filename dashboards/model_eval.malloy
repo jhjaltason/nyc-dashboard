@@ -5,9 +5,10 @@
 //   DECIDE   One question: can a simple formula guess what a New York HOME
 //            sells for, and which of the two formulas is better?
 //            Homes only (is_home): that is what a real estate agent prices.
-//   STACK    Question → two plain sentences → one answer box with live
-//            numbers → five real example sales → one chart (where Model B
-//            works best and worst, by borough) → what the numbers mean.
+//   STACK    Visual first, one thing at a time: question → one plain
+//            sentence → one answer box with live numbers → one chart (where
+//            Model B works best and worst, by borough) → five real example
+//            sales → what the numbers mean.
 //   MATCH    Two numbers per borough → paired horizontal bars from zero,
 //            sorted by the gap. Examples → a small table.
 //   CLARIFY  Plain words everywhere; the chart title states the takeaway and

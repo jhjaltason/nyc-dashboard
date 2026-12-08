@@ -1,7 +1,8 @@
 // "Can a simple formula guess what a New York home sells for?"
 // The page for dashboards/model_eval.malloy, written for someone who has never
-// seen the data. Homes only. Top to bottom: question → two sentences → answer
-// box → five example sales → one chart → what the numbers mean.
+// seen the data. Homes only. Visual first, one thing at a time. Top to bottom:
+// question → one sentence → answer box → borough chart → five example sales →
+// what the numbers mean.
 // Colors: Model A gray, Model B one blue accent. Nothing else.
 import React from "react";
 import { Controls, VegaChart, useQuery } from "@malloyyo/dashboard";
@@ -208,13 +209,11 @@ export default function Dashboard({ dashboard, givens }) {
       <h1 style={{ fontSize: 28, lineHeight: 1.2, margin: "0 0 10px" }}>
         {dashboard?.title ?? "Can a simple formula guess what a New York home sells for?"}
       </h1>
-      {/* b. two plain sentences */}
+      {/* b. one plain sentence */}
       <p style={{ fontSize: 16, lineHeight: 1.55, margin: "0 0 16px", maxWidth: 760 }}>
-        We tested two ways of guessing a home's price on real sales from 2023 to 2025.{" "}
-        <b style={{ color: "var(--dash-muted)" }}>Model A</b> guesses the same price for every home: the New York
-        median home price.{" "}
-        <b style={{ color: ACCENT }}>Model B</b> guesses from similar homes in the same neighborhood, adjusted for size and
-        price growth.
+        On real 2023–2025 sales, <b style={{ color: "var(--dash-muted)" }}>Model A</b> guesses the New York median
+        price for every home, and <b style={{ color: ACCENT }}>Model B</b> guesses from similar homes in the same
+        neighborhood, adjusted for size and price growth.
       </p>
 
       <Controls />
@@ -245,21 +244,20 @@ export default function Dashboard({ dashboard, givens }) {
             </div>
           </div>
 
-          {/* d. five real examples */}
-          <Examples />
-
-          {/* e. one chart, with an action title */}
+          {/* d. one chart, with an action title, right under the answer */}
           <div style={box}>
             <div style={{ ...muted, fontSize: 12, textTransform: "uppercase", letterSpacing: 0.5 }}>
               Where Model B works best and worst
             </div>
             <h2 style={{ fontSize: 18, margin: "4px 0 4px" }}>{whereTitle(boroughs)}</h2>
             <div style={{ ...muted, fontSize: 12, marginBottom: 8 }}>
-              How far off each model is per home, by borough. Shorter bars are better. The borough where Model B helps
-              most is on top. Hover a bar to see the gap and the number of home sales.
+              Shorter bars are better. Hover a bar for the gap and the number of home sales.
             </div>
             <VegaChart spec={chartSpec(boroughs.length)} data={boroughs} />
           </div>
+
+          {/* e. five real examples, further down */}
+          <Examples />
 
           {/* f. what the numbers mean */}
           <Meaning r={r} all={allRows?.[0]} />
