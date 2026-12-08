@@ -20,8 +20,37 @@ const money = (v) => {
 const pct = (v) => (v == null || isNaN(v) ? "–" : `${(v * 100).toFixed(1)}%`);
 const pts = (v) => (v == null || isNaN(v) ? "–" : `${(Math.abs(v) * 100).toFixed(1)} pts`);
 const int = (v) => (v == null ? "–" : Number(v).toLocaleString("en-US"));
-// "13 CONDOS - ELEVATOR APARTMENTS" -> "condos - elevator apartments"
-const typeName = (t) => String(t ?? "").replace(/^\d+\s+/, "").toLowerCase();
+// Readable building type names: "01 ONE FAMILY DWELLINGS" -> "One family homes".
+// Common types get a hand-written name; any other type falls back to the
+// cleaned-up original ("22 STORE BUILDINGS" -> "Store buildings").
+const TYPE_NAMES = {
+  "01": "One family homes",
+  "02": "Two family homes",
+  "03": "Three family homes",
+  "04": "Tax class 1 condos",
+  "07": "Walk-up rental apartments",
+  "08": "Elevator rental apartments",
+  "09": "Walk-up co-op apartments",
+  "10": "Elevator co-op apartments",
+  "12": "Walk-up condo apartments",
+  "13": "Elevator condo apartments",
+  "14": "Rental buildings with 4–10 units",
+  "15": "Condos in small buildings (2–10 units)",
+  "17": "Condo co-ops",
+  "21": "Office buildings",
+  "22": "Store buildings",
+  "29": "Commercial garages",
+  "44": "Condo parking spaces",
+  "47": "Condo non-business storage",
+};
+const typeLabel = (t) => {
+  const s = String(t ?? "");
+  const code = (s.match(/^(\d+)/) || [])[1];
+  if (code && TYPE_NAMES[code]) return TYPE_NAMES[code];
+  const rest = s.replace(/^\d+\s+/, "").toLowerCase().replace(/\s+-\s+/g, ", ");
+  return rest.charAt(0).toUpperCase() + rest.slice(1);
+};
+const lower1 = (s) => s.charAt(0).toLowerCase() + s.slice(1);
 const listWords = (xs) =>
   xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
 
@@ -107,11 +136,12 @@ const card = {
 };
 const muted = { color: "var(--dash-muted)" };
 
-function Kpi({ title, hint, a, b, fmt, gapText, n }) {
+function Kpi({ title, tech, hint, a, b, fmt, gapText, n }) {
   return (
     <div style={card}>
-      <div style={{ fontWeight: 600 }}>{title}</div>
-      <div style={{ ...muted, fontSize: 12, marginBottom: 10 }}>{hint}</div>
+      <div style={{ fontWeight: 600, fontSize: 16 }}>{title}</div>
+      <div style={{ ...muted, fontSize: 11 }}>{tech}</div>
+      <div style={{ ...muted, fontSize: 12, marginBottom: 10, marginTop: 4 }}>{hint}</div>
       <div style={{ display: "flex", gap: 20, alignItems: "baseline" }}>
         <div>
           <div style={{ ...muted, fontSize: 12 }}>
@@ -127,7 +157,7 @@ function Kpi({ title, hint, a, b, fmt, gapText, n }) {
         </div>
       </div>
       <div style={{ marginTop: 10, fontSize: 13 }}>{gapText}</div>
-      <div style={{ ...muted, fontSize: 12, marginTop: 4 }}>n = {int(n)} test sales</div>
+      <div style={{ ...muted, fontSize: 12, marginTop: 4 }}>Based on {int(n)} sales (n)</div>
     </div>
   );
 }
@@ -141,7 +171,8 @@ function ChartCard({ title, rows, field, label }) {
     <div style={card}>
       <h2 style={{ fontSize: 16, margin: "0 0 4px" }}>{title}</h2>
       <div style={{ ...muted, fontSize: 12, marginBottom: 8 }}>
-        Sorted by how much Model B helps (gap = MAE A − MAE B), biggest gain on top. Hover a bar for the gap and n.
+        How far off each guess is, in dollars (shorter bar = better). Sorted by how much Model B helps, biggest
+        gain on top. Hover a bar to see the gap between the models and how many sales it is based on.
       </div>
       <VegaChart spec={maeSpec(field, label, rows.length)} data={rows} />
     </div>
@@ -153,19 +184,28 @@ export default function Dashboard({ dashboard, givens }) {
   const r = rows?.[0];
   const boroughs = r?.mae_by_borough ?? [];
   // Top 10 building types by test sales, then sorted by the gap for the chart.
-  const types = [...(r?.mae_by_building_type ?? [])].sort((x, y) => y.mae_gap - x.mae_gap);
+  // Each row also gets a readable name (type_label) for the chart and title.
+  const types = [...(r?.mae_by_building_type ?? [])]
+    .map((x) => ({ ...x, type_label: typeLabel(x.building_class_category) }))
+    .sort((x, y) => y.mae_gap - x.mae_gap);
 
   return (
     <div style={{ maxWidth: 1180, margin: "0 auto", padding: 24 }}>
       <div style={{ ...muted, fontSize: 12, textTransform: "uppercase", letterSpacing: 0.5 }}>
         {dashboard?.title ?? "Model Evaluation"}
       </div>
-      <h1 style={{ fontSize: 24, margin: "4px 0 6px", lineHeight: 1.25 }}>
+      <p style={{ fontSize: 16, lineHeight: 1.5, margin: "8px 0 12px", maxWidth: 820 }}>
+        Can a simple formula guess what a home in New York sells for? We test two ways of guessing on 153,529 real
+        sales from 2023 to 2025. <b style={{ color: "var(--dash-muted)" }}>Model A</b> guesses the same price for every
+        home: the New York average. <b style={{ color: ACCENT }}>Model B</b> guesses the average for similar homes in
+        the same borough.
+      </p>
+      <h1 style={{ fontSize: 22, margin: "4px 0 6px", lineHeight: 1.25 }}>
         {r && r.test_sale_count ? headline(r) : loading ? "Loading…" : "No test sales match these menus"}
       </h1>
-      <p style={{ ...muted, margin: "0 0 16px", fontSize: 14 }}>
-        Both models were built on 2016–2022 real sales and tested on 2023–2025 real sales ($10,000 or more).
-        Model A guesses the citywide average price; Model B guesses the average for the same borough and building type.
+      <p style={{ ...muted, margin: "0 0 16px", fontSize: 12 }}>
+        Both models learned from sales in 2016–2022 and are tested on sales in 2023–2025. Only real sales of $10,000
+        or more count. Use the menus to look at one borough, some building types or some years.
       </p>
 
       <Controls />
@@ -183,7 +223,8 @@ export default function Dashboard({ dashboard, givens }) {
             }}
           >
             <Kpi
-              title="Mean absolute error (MAE)"
+              title="How far off, in dollars"
+              tech="Mean absolute error (MAE)"
               hint="Average dollars off per sale · lower is better"
               a={r.mae_a}
               b={r.mae_b}
@@ -196,7 +237,8 @@ export default function Dashboard({ dashboard, givens }) {
               }
             />
             <Kpi
-              title="Mean absolute % error (MAPE)"
+              title="How far off, in percent"
+              tech="Mean absolute percentage error (MAPE)"
               hint="Average % off the real price · lower is better"
               a={r.mape_a}
               b={r.mape_b}
@@ -207,7 +249,8 @@ export default function Dashboard({ dashboard, givens }) {
               }
             />
             <Kpi
-              title="Guesses within 20%"
+              title="Close guesses (within 20%)"
+              tech="% of guesses within 20% of the real price"
               hint="Share of sales priced within ±20% · higher is better"
               a={r.pct_within_20_a}
               b={r.pct_within_20_b}
@@ -221,6 +264,20 @@ export default function Dashboard({ dashboard, givens }) {
             />
           </div>
 
+          <p
+            style={{
+              margin: "0 0 16px",
+              padding: "10px 14px",
+              borderLeft: `3px solid ${ACCENT}`,
+              background: "var(--dash-controls-bg, transparent)",
+              fontSize: 14,
+              lineHeight: 1.5,
+            }}
+          >
+            <b>Bottom line:</b> Model B is better, but both models miss by a lot because a few very expensive sales in
+            Manhattan pull the average up. Use Model B only as a rough starting point for normal homes outside Manhattan.
+          </p>
+
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(440px, 1fr))", gap: 16 }}>
             <ChartCard
               title={breakdownTitle(boroughs, (x) => x.borough_name, "boroughs")}
@@ -229,17 +286,17 @@ export default function Dashboard({ dashboard, givens }) {
               label="Borough"
             />
             <ChartCard
-              title={breakdownTitle(types, (x) => typeName(x.building_class_category), "top building types")}
+              title={breakdownTitle(types, (x) => lower1(x.type_label), "most common building types")}
               rows={types}
-              field="building_class_category"
+              field="type_label"
               label="Building type"
             />
           </div>
 
           <p style={{ ...muted, fontSize: 12, marginTop: 16 }}>
-            Why MAPE is so high for both models: both guess an average price, so a cheap sale (just over $10,000)
-            can be off by thousands of percent, and those few sales pull the average up. MAE and "within 20%" are
-            less affected by this.
+            Why "how far off, in percent" is so high for both models: both guess an average price, so a cheap sale
+            (just over $10,000) can be off by thousands of percent, and those few sales pull the average up. "How far
+            off, in dollars" and "close guesses" are less affected by this.
           </p>
         </div>
       )}
