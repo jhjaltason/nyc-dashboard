@@ -1,4 +1,4 @@
-// MAE by borough, build 2 of 3: plain React (useQuery + hand-drawn SVG, no
+// Where Model B works best and worst (homes, by borough), build 2 of 3: plain React (useQuery + hand-drawn SVG, no
 // chart library). Same query (eval_react = mae_by_borough + the three menus)
 // as eval_vega and eval_plotly; only the drawing differs.
 import React, { useState } from "react";
@@ -14,14 +14,32 @@ const money = (v) => {
 };
 const dollars = (v) => `${v < 0 ? "−" : ""}$${Math.round(Math.abs(v)).toLocaleString("en-US")}`;
 
+// Action title from the data, the same words as the main dashboard's chart.
+// Rows arrive sorted by the gap (how much closer Model B is), biggest first.
+const roughMoney = (v) => {
+  const a = Math.abs(v);
+  return a >= 1e6 ? `$${(a / 1e6).toFixed(2)} million` : `$${(Math.round(a / 1000) * 1000).toLocaleString("en-US")}`;
+};
+const place = (b) => (b === "Bronx" ? "the Bronx" : b); // "in the Bronx"
+const listWords = (xs) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 function title(rows) {
-  if (!rows.length) return "No test sales match these menus";
-  const losers = rows.filter((r) => !(r.mae_gap > 0)).map((r) => r.borough_name);
-  if (rows.length === 1)
-    return `In ${rows[0].borough_name}, Model B's error is ${money(Math.abs(rows[0].mae_gap))} ${rows[0].mae_gap > 0 ? "lower" : "higher"} than Model A's`;
-  if (!losers.length) return `Model B has lower error in all ${rows.length} boroughs; it helps most in ${rows[0].borough_name}`;
-  if (losers.length === rows.length) return "Model A has lower error in every borough";
-  return `Model B has lower error in ${rows.length - losers.length} of ${rows.length} boroughs, but struggles in ${losers.join(", ")}`;
+  if (!rows.length) return "No home sales match these menus";
+  if (rows.length === 1) {
+    const r = rows[0];
+    return r.mae_gap > 0
+      ? `In ${place(r.borough_name)}, Model B is about ${roughMoney(r.mae_gap)} closer per home than Model A`
+      : `In ${place(r.borough_name)}, Model B is about ${roughMoney(-r.mae_gap)} further off per home than Model A`;
+  }
+  const last = rows[rows.length - 1];
+  const best = rows.slice(0, -1).filter((r) => r.mae_gap > 0).slice(0, 2).map((r) => place(r.borough_name));
+  if (!best.length) return "Model B is no better than Model A in any borough here";
+  const worst =
+    last.mae_gap <= 0
+      ? `does worse than Model A in ${place(last.borough_name)}`
+      : last.mae_gap < 0.05 * last.mae_a
+        ? `is hardly better than Model A in ${place(last.borough_name)}`
+        : `helps least in ${place(last.borough_name)}`;
+  return `Model B works best in ${listWords(best)}, and ${worst}`;
 }
 
 // "Nice" axis maximum and ticks so the bars start at zero on a round scale.
@@ -51,7 +69,7 @@ function Chart({ rows }) {
 
   return (
     <div style={{ position: "relative" }} onMouseLeave={() => setHover(null)}>
-      <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="MAE by borough, Model A vs Model B">
+      <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="How far off Model A and Model B are per home, by borough">
         {ticks.map((t) => (
           <g key={t}>
             <line x1={x(t)} x2={x(t)} y1={TOP} y2={H - 32} stroke="#e5e7eb" />
@@ -61,7 +79,7 @@ function Chart({ rows }) {
           </g>
         ))}
         <text x={(LEFT + W - RIGHT) / 2} y={H - 2} fontSize="11" textAnchor="middle" fill="#6b7280">
-          Mean absolute error per sale (lower is better)
+          How far off the guess is, per home, on average (shorter is better)
         </text>
         {rows.map((r, i) => {
           const y0 = TOP + i * ROW + (ROW - 2 * BAR) / 2;
@@ -114,13 +132,13 @@ function Chart({ rows }) {
           }}
         >
           <div style={{ fontWeight: 600, marginBottom: 4 }}>{hover.row.borough_name}</div>
-          <div>MAE, Model A: {dollars(hover.row.mae_a)}</div>
-          <div style={{ color: ACCENT }}>MAE, Model B: {dollars(hover.row.mae_b)}</div>
+          <div>Model A is off by: {dollars(hover.row.mae_a)} per home</div>
+          <div style={{ color: ACCENT }}>Model B is off by: {dollars(hover.row.mae_b)} per home</div>
           <div style={{ marginTop: 4 }}>
-            Gap, A − B: <b>{dollars(hover.row.mae_gap)}</b>{" "}
-            {hover.row.mae_gap > 0 ? "(Model B better)" : "(Model A better)"}
+            Gap: Model B is <b>{dollars(hover.row.mae_gap)}</b>{" "}
+            {hover.row.mae_gap > 0 ? "closer" : "further off"}
           </div>
-          <div>n = {Number(hover.row.test_sale_count).toLocaleString("en-US")} test sales</div>
+          <div>Home sales (n): {Number(hover.row.test_sale_count).toLocaleString("en-US")}</div>
         </div>
       )}
     </div>
@@ -135,12 +153,17 @@ export default function Dashboard({ dashboard, givens }) {
       <h1 style={{ fontSize: 22, margin: "4px 0 12px" }}>{loading && !rows.length ? "Loading…" : title(rows)}</h1>
       <Controls />
       {error && <pre style={{ color: "var(--dash-danger, crimson)", whiteSpace: "pre-wrap" }}>{error}</pre>}
+      <p style={{ color: "var(--dash-muted)", fontSize: 13, lineHeight: 1.5 }}>
+        Homes only, real sales from 2023 to 2025. Model A guesses the New York average for every home; Model B
+        guesses the average for similar homes in the same borough. Bars show how far off each model is per home, on
+        average (shorter is better); the borough where Model B helps most is on top. Hover for the gap and the number
+        of home sales (n).
+      </p>
       <p style={{ color: "var(--dash-muted)", fontSize: 12 }}>
         <span style={{ display: "inline-block", width: 9, height: 9, background: GRAY, marginRight: 4 }} />
-        Model A (citywide average) &nbsp;
+        Model A: New York average &nbsp;
         <span style={{ display: "inline-block", width: 9, height: 9, background: ACCENT, marginRight: 4 }} />
-        Model B (borough + building type average) · 2023–2025 real sales · sorted by the gap (MAE A − MAE B), biggest
-        gain for Model B on top · hover a row for the gap and n
+        Model B: similar homes, same borough
       </p>
       <div style={{ opacity: loading ? 0.5 : 1 }}>{rows.length > 0 && <Chart rows={rows} />}</div>
     </div>

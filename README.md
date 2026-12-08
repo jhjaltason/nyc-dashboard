@@ -8,7 +8,7 @@ Malloy dashboards about property sales in New York City from 2016 to 2025, and a
 
 **Should we guess a NYC property's price with Model B (the average for its borough and building type) instead of Model A (the citywide average)?**
 
-Short answer: **yes, in most of the city, but not in Manhattan.** Model B's average error is 8% lower, and it gets 24.3% of prices within 20%, compared with 8.9% for Model A. But in Manhattan, and for elevator condos and walk-up rentals, Model B does worse than Model A.
+Short answer: **for homes, Model B is clearly better, but still rough.** The main dashboard looks at homes only (one, two and three family homes, condos and co-ops), because that is what a real estate agent prices. For 133,705 home sales in 2023–2025, Model B is off by about $949,000 per home and Model A by about $1.43 million. Model B lands within 20% of the real price for 26 out of 100 homes, Model A for 8 out of 100. Model B works best in Staten Island and the Bronx, and is hardly better than Model A in Manhattan.
 
 ## The two models
 
@@ -32,22 +32,23 @@ Short answer: **yes, in most of the city, but not in Manhattan.** Model B's aver
 | **Gap** | Model A's error minus Model B's (for % within 20%: B minus A). Above 0 means Model B is better | Higher |
 | **n** | The number of test sales behind a number | |
 
-MAPE is very high for both models (278% and 211%). Both guess an average price, so a cheap sale just over $10,000 can be off by thousands of percent. MAE and "% within 20%" are less affected by this.
+MAPE is very high for both models (for homes: 254% and 115%). Both guess an average price, so a cheap sale just over $10,000 can be off by thousands of percent. MAE and "% within 20%" are less affected by this.
 
-| With no menu picked | Model A | Model B |
-|---|---|---|
-| MAE | $2,320,653 | $2,132,874 |
-| MAPE | 278.1% | 211.0% |
-| % within 20% | 8.9% | 24.3% |
+| With no menu picked | Homes: Model A | Homes: Model B | All property: Model A | All property: Model B |
+|---|---|---|---|---|
+| MAE | $1,428,703 | $948,711 | $2,320,653 | $2,132,874 |
+| MAPE | 254.1% | 115.1% | 278.1% | 211.0% |
+| % within 20% | 8.4% | 25.9% | 8.9% | 24.3% |
+| n | 133,705 | 133,705 | 153,529 | 153,529 |
 
 ## The dashboards
 
 | Dashboard | What it shows |
 |---|---|
-| **Model Evaluation** (`model_eval`) | The main Assignment 6 dashboard. KPI tiles for MAE, MAPE and % within 20%, each with the gap and n. Below them, MAE for Model A vs Model B by borough and by the top 10 building types. |
-| **MAE by borough — Vega-Lite** (`eval_vega`) | The borough chart drawn with Vega-Lite. |
-| **MAE by borough — plain React** (`eval_react`) | The same chart drawn with plain React (hand-made SVG). |
-| **MAE by borough — Plotly** (`eval_plotly`) | The same chart drawn with Plotly. |
+| **Can a simple formula guess what a New York home sells for?** (`model_eval`) | The main Assignment 6 dashboard, first on the home page. Homes only. Two plain sentences, one answer box with live numbers, five typical real home sales with both guesses, one chart "Where Model B works best and worst" by borough, and a "What the numbers mean" box (with the all-property numbers in a small note). |
+| **Where Model B works best and worst (homes) — Vega-Lite** (`eval_vega`) | The borough chart drawn with Vega-Lite. |
+| **… — plain React** (`eval_react`) | The same chart drawn with plain React (hand-made SVG). |
+| **… — Plotly** (`eval_plotly`) | The same chart drawn with Plotly. |
 | **NYC Property Sales Overview** (`overview`) | The Assignment 5 dashboard: sales, prices, neighborhoods and boroughs, 2016 to 2025. |
 
 The three `eval_*` dashboards run the exact same query with the same menus. Only the chart library is different. Hovering a bar shows the gap between Model A and B and the number of test sales n.
@@ -76,9 +77,9 @@ For Assignment 5 I chose **Option B (data at a public URL)**: the model read the
 | Menu | What it does | Question it helps answer | Dashboards |
 |------|--------------|--------------------------|---|
 | **Borough** | Pick one borough (for example Manhattan or Queens) | How do sales, or model errors, in one borough differ from the whole city? | All |
-| **Building type** | Pick one or more building types (for example one family homes) | How do prices, sales and model errors change for different kinds of buildings? | All |
-| **Sale year** | A slider for the years 2016 to 2025 | How did the market change over a certain period? | Overview |
-| **Test year** | A slider for the test years 2023 to 2025 | Is a model better in some test years than in others? | Evaluation dashboards |
+| **Building type** | Pick one or more building types (for example one family homes) | How do prices and sales change for different kinds of buildings? | Overview |
+| **Type of home** | Pick one or more: one family, two family, three family homes, condos, co-ops | Does a model guess some kinds of homes better? | Evaluation dashboards |
+| **Year sold** | A slider: 2016 to 2025 on the overview, 2023 to 2025 (the test years) on the evaluation dashboards | How did the market change, or is a model better in some years? | All |
 
 ## The three questions (overview dashboard)
 
@@ -89,7 +90,8 @@ For Assignment 5 I chose **Option B (data at a public URL)**: the model read the
 ## How I checked the numbers
 
 - **Overview:** with no menu picked, the dashboard shows **568,541 real sales** in total. This matches my query in the semantic model.
-- **Model evaluation:** with no menu picked, the dashboard shows **153,529 test sales**, and MAE is $2,320,653 for Model A and $2,132,874 for Model B. I checked these, and a filtered example (Manhattan, two building types, 2024 to 2025: n = 10,786), with a separate DuckDB query on `docs/nyc_eval.parquet`. They match exactly.
+- **Model evaluation (homes):** with no menu picked, the dashboard shows **133,705 home sales**, and MAE is $1,428,703 for Model A and $948,711 for Model B; within 20%: 8.4% vs 25.9%. The all-property note shows 153,529 sales, $2,320,653 and $2,132,874. I checked these with a separate DuckDB query on `docs/nyc_eval.parquet`. They match exactly.
+- **Example sales:** for each borough, I took its most common type of home and the 2023–2025 sale whose price equals that group's median price, so the examples are typical, not extreme.
 
 ## Running it yourself
 

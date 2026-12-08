@@ -8,10 +8,12 @@ given:
   BOROUGH :: filter<string> is f''
   # label="Building type" control=multiselect suggest { query=building_type_suggest dimension=building_class_category }
   BUILDING_TYPE :: filter<string> is f''
-  # label="Sale year" range_min=2016 range_max=2025
+  # label="Year sold" range_min=2016 range_max=2025
   SALE_YEAR :: filter<number> is f'[2016 to 2025]'
-  # label="Test year" range_min=2023 range_max=2025
+  # label="Year sold" range_min=2023 range_max=2025
   TEST_YEAR :: filter<number> is f'[2023 to 2025]'
+  # label="Type of home" control=multiselect suggest { query=home_type_suggest dimension=home_type }
+  HOME_TYPE :: filter<string> is f''
 
 // Options for the Borough menu (narrowed by the building type and year picks).
 query: borough_suggest is nyc_sales -> {
@@ -30,4 +32,16 @@ query: building_type_suggest is nyc_sales -> {
   group_by: building_class_category
   order_by: building_class_category
   limit: 500
+}
+
+// Options for the Type of home menu (homes only, narrowed by the borough and
+// test-year picks), in a fixed order: one, two, three family, condos, co-ops.
+query: home_type_suggest is nyc_sales -> {
+  where:
+    is_home,
+    borough_name ~ $BOROUGH,
+    sale_year ~ $TEST_YEAR
+  group_by: home_type
+  aggregate: type_order is min(pick 1 when home_type = 'One family homes' pick 2 when home_type = 'Two family homes' pick 3 when home_type = 'Three family homes' pick 4 when home_type = 'Condos' else 5)
+  order_by: type_order
 }

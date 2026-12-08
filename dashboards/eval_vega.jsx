@@ -1,4 +1,4 @@
-// MAE by borough, build 1 of 3: Vega-Lite through the runtime's <VegaChart>.
+// Where Model B works best and worst (homes, by borough), build 1 of 3: Vega-Lite through the runtime's <VegaChart>.
 // Same query (eval_vega = mae_by_borough + the three menus) as eval_react and
 // eval_plotly; only the drawing differs.
 import React from "react";
@@ -6,24 +6,36 @@ import { Controls, VegaChart, useQuery } from "@malloyyo/dashboard";
 
 const GRAY = "#9ca3af"; // Model A: neutral
 const ACCENT = "#2563eb"; // Model B: the one accent color
-const MODEL_A = "Model A (citywide average)";
-const MODEL_B = "Model B (borough + building type average)";
+const MODEL_A = "Model A: New York average";
+const MODEL_B = "Model B: similar homes, same borough";
 
-const money = (v) => {
+
+// Action title from the data, the same words as the main dashboard's chart.
+// Rows arrive sorted by the gap (how much closer Model B is), biggest first.
+const roughMoney = (v) => {
   const a = Math.abs(v);
-  const s = a >= 1e6 ? `$${(a / 1e6).toFixed(2)}M` : a >= 1e3 ? `$${Math.round(a / 1e3)}K` : `$${Math.round(a)}`;
-  return v < 0 ? `−${s}` : s;
+  return a >= 1e6 ? `$${(a / 1e6).toFixed(2)} million` : `$${(Math.round(a / 1000) * 1000).toLocaleString("en-US")}`;
 };
-
-// Action title from the data (rows arrive sorted by the gap, biggest first).
+const place = (b) => (b === "Bronx" ? "the Bronx" : b); // "in the Bronx"
+const listWords = (xs) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 function title(rows) {
-  if (!rows.length) return "No test sales match these menus";
-  const losers = rows.filter((r) => !(r.mae_gap > 0)).map((r) => r.borough_name);
-  if (rows.length === 1)
-    return `In ${rows[0].borough_name}, Model B's error is ${money(Math.abs(rows[0].mae_gap))} ${rows[0].mae_gap > 0 ? "lower" : "higher"} than Model A's`;
-  if (!losers.length) return `Model B has lower error in all ${rows.length} boroughs; it helps most in ${rows[0].borough_name}`;
-  if (losers.length === rows.length) return "Model A has lower error in every borough";
-  return `Model B has lower error in ${rows.length - losers.length} of ${rows.length} boroughs, but struggles in ${losers.join(", ")}`;
+  if (!rows.length) return "No home sales match these menus";
+  if (rows.length === 1) {
+    const r = rows[0];
+    return r.mae_gap > 0
+      ? `In ${place(r.borough_name)}, Model B is about ${roughMoney(r.mae_gap)} closer per home than Model A`
+      : `In ${place(r.borough_name)}, Model B is about ${roughMoney(-r.mae_gap)} further off per home than Model A`;
+  }
+  const last = rows[rows.length - 1];
+  const best = rows.slice(0, -1).filter((r) => r.mae_gap > 0).slice(0, 2).map((r) => place(r.borough_name));
+  if (!best.length) return "Model B is no better than Model A in any borough here";
+  const worst =
+    last.mae_gap <= 0
+      ? `does worse than Model A in ${place(last.borough_name)}`
+      : last.mae_gap < 0.05 * last.mae_a
+        ? `is hardly better than Model A in ${place(last.borough_name)}`
+        : `helps least in ${place(last.borough_name)}`;
+  return `Model B works best in ${listWords(best)}, and ${worst}`;
 }
 
 function spec(nRows) {
@@ -48,7 +60,7 @@ function spec(nRows) {
       x: {
         field: "mae",
         type: "quantitative",
-        title: "Mean absolute error per sale (lower is better)",
+        title: "How far off the guess is, per home, on average (shorter is better)",
         scale: { zero: true },
         axis: { format: "$.2s", tickCount: 5 },
       },
@@ -60,11 +72,10 @@ function spec(nRows) {
       },
       tooltip: [
         { field: "borough_name", title: "Borough" },
-        { field: "model", title: "Bar" },
-        { field: "mae_a", title: "MAE, Model A", format: "$,.0f" },
-        { field: "mae_b", title: "MAE, Model B", format: "$,.0f" },
-        { field: "mae_gap", title: "Gap, A − B (above 0 = Model B better)", format: "$,.0f" },
-        { field: "test_sale_count", title: "n (test sales)", format: "," },
+        { field: "mae_a", title: "Model A is off by (per home)", format: "$,.0f" },
+        { field: "mae_b", title: "Model B is off by (per home)", format: "$,.0f" },
+        { field: "mae_gap", title: "Gap: how much closer Model B is", format: "$,.0f" },
+        { field: "test_sale_count", title: "Home sales (n)", format: "," },
       ],
     },
     config: {
@@ -83,9 +94,11 @@ export default function Dashboard({ dashboard, givens }) {
       <h1 style={{ fontSize: 22, margin: "4px 0 12px" }}>{loading && !rows.length ? "Loading…" : title(rows)}</h1>
       <Controls />
       {error && <pre style={{ color: "var(--dash-danger, crimson)", whiteSpace: "pre-wrap" }}>{error}</pre>}
-      <p style={{ color: "var(--dash-muted)", fontSize: 12 }}>
-        2023–2025 real sales. Sorted by the gap (MAE A − MAE B), biggest gain for Model B on top. Hover a bar for the
-        gap and n.
+      <p style={{ color: "var(--dash-muted)", fontSize: 13, lineHeight: 1.5 }}>
+        Homes only, real sales from 2023 to 2025. Model A guesses the New York average for every home; Model B
+        guesses the average for similar homes in the same borough. Bars show how far off each model is per home, on
+        average (shorter is better); the borough where Model B helps most is on top. Hover for the gap and the number
+        of home sales (n).
       </p>
       <VegaChart spec={spec(rows.length)} data={rows} style={{ opacity: loading ? 0.5 : 1 }} />
     </div>

@@ -6,6 +6,7 @@
 #(agent) Model accuracy is only measured on the test years 2023 to 2025. Both models were built from 2016–2022 real sales, so the accuracy measures (mae_*, mape_*, pct_within_20_*, bias_*) already filter to real test-year sales; filtering a query to 2016–2022 makes them empty, by design.
 #(agent) Model A always predicts the 2016–2022 citywide average real price. Model B predicts the 2016–2022 average real price for the sale's borough and building type, and uses Model A's price when that segment had fewer than 30 training sales. Lower MAE and MAPE are better; a higher pct_within_20 is better; bias above 0 means the model guesses too high.
 #(agent) To compare the models, put the _a and _b versions of a measure side by side, e.g. `aggregate: mae_a, mae_b`, or use the `model_comparison` view.
+#(agent) The main model evaluation dashboard (model_eval) measures homes only: filter with `where: is_home`. Homes are what a real estate agent prices; offices, stores, parking spaces and other non-home property would distort the answer. When someone asks how good the models are for homes, or "for a home", use `where: is_home`; quote all-property numbers only when asked, and say so.
 source: nyc_sales is duckdb.table('docs/nyc_eval.parquet') include {
   public:
     #" Neighborhood name as the Department of Finance records it, e.g. "UPPER EAST SIDE (59-79)".
@@ -45,6 +46,18 @@ source: nyc_sales is duckdb.table('docs/nyc_eval.parquet') include {
     is_real_sale is sale_price >= 10000
     #" True for one-family homes (building class category starting with 01).
     is_one_family is building_class_category ~ '01%'
+    #" True for homes: one family, two family and three family homes, residential condos (building types 04, 12, 13, 15, 17) and co-ops (09, 10), using the cleaned building_class_category. False for everything else, such as offices, stores, parking spaces, storage, hotels and condos with shops.
+    # label="Is a home"
+    is_home is building_class_category ~ r'^(01|02|03|04|09|10|12|13|15|17) '
+    #" Type of home in plain words: "One family homes", "Two family homes", "Three family homes", "Condos" or "Co-ops". NULL for property that is not a home (see is_home).
+    # label="Type of home"
+    home_type is
+      pick 'One family homes' when building_class_category ~ r'^01 '
+      pick 'Two family homes' when building_class_category ~ r'^02 '
+      pick 'Three family homes' when building_class_category ~ r'^03 '
+      pick 'Condos' when building_class_category ~ r'^(04|12|13|15|17) '
+      pick 'Co-ops' when building_class_category ~ r'^(09|10) '
+      else null
     #" Calendar year of the sale.
     # number="0" label="Sale year"
     sale_year is year(sale_date)
@@ -210,5 +223,26 @@ source: nyc_sales is duckdb.table('docs/nyc_eval.parquet') include {
       group_by: sale_year
       aggregate: test_sale_count, mae_a, mae_b, mape_a, mape_b, pct_within_20_a, pct_within_20_b, bias_a, bias_b
       order_by: sale_year
+    }
+    #" Five typical home sales from the test years, one per borough, showing the real price next to each model's guess. How they were picked: for each borough, take its most common type of home; then the 2023–2025 sale whose price equals that group's median price (earliest date breaks ties). Not extreme sales.
+    example_home_sales is {
+      where:
+        is_home and is_scored,
+        (bbl = 1005587502 and sale_date = @2023-03-07)
+          or (bbl = 2035200027 and sale_date = @2023-01-04)
+          or (bbl = 3067540067 and sale_date = @2023-04-03)
+          or (bbl = 4086780015 and sale_date = @2023-01-20)
+          or (bbl = 5032690014 and sale_date = @2023-01-11)
+      group_by:
+        borough_name
+        home_type
+        sale_date
+        # currency label="Real price"
+        real_price is sale_price
+        # currency label="Model A guess"
+        model_a_guess is pred_a
+        # currency label="Model B guess"
+        model_b_guess is pred_b
+      order_by: borough_name
     }
 }

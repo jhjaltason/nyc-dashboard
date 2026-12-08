@@ -1,4 +1,4 @@
-// MAE by borough, build 3 of 3: Plotly (npm package plotly.js-dist-min,
+// Where Model B works best and worst (homes, by borough), build 3 of 3: Plotly (npm package plotly.js-dist-min,
 // listed in package.json; `npm run dev` / `npm run bundle` install it first).
 // Same query (eval_plotly = mae_by_borough + the three menus) as eval_vega and
 // eval_react; only the drawing differs.
@@ -9,20 +9,33 @@ import { Controls, useQuery } from "@malloyyo/dashboard";
 const GRAY = "#9ca3af"; // Model A: neutral
 const ACCENT = "#2563eb"; // Model B: the one accent color
 
-const money = (v) => {
-  const a = Math.abs(v);
-  const s = a >= 1e6 ? `$${(a / 1e6).toFixed(2)}M` : a >= 1e3 ? `$${Math.round(a / 1e3)}K` : `$${Math.round(a)}`;
-  return v < 0 ? `−${s}` : s;
-};
 
+// Action title from the data, the same words as the main dashboard's chart.
+// Rows arrive sorted by the gap (how much closer Model B is), biggest first.
+const roughMoney = (v) => {
+  const a = Math.abs(v);
+  return a >= 1e6 ? `$${(a / 1e6).toFixed(2)} million` : `$${(Math.round(a / 1000) * 1000).toLocaleString("en-US")}`;
+};
+const place = (b) => (b === "Bronx" ? "the Bronx" : b); // "in the Bronx"
+const listWords = (xs) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 function title(rows) {
-  if (!rows.length) return "No test sales match these menus";
-  const losers = rows.filter((r) => !(r.mae_gap > 0)).map((r) => r.borough_name);
-  if (rows.length === 1)
-    return `In ${rows[0].borough_name}, Model B's error is ${money(Math.abs(rows[0].mae_gap))} ${rows[0].mae_gap > 0 ? "lower" : "higher"} than Model A's`;
-  if (!losers.length) return `Model B has lower error in all ${rows.length} boroughs; it helps most in ${rows[0].borough_name}`;
-  if (losers.length === rows.length) return "Model A has lower error in every borough";
-  return `Model B has lower error in ${rows.length - losers.length} of ${rows.length} boroughs, but struggles in ${losers.join(", ")}`;
+  if (!rows.length) return "No home sales match these menus";
+  if (rows.length === 1) {
+    const r = rows[0];
+    return r.mae_gap > 0
+      ? `In ${place(r.borough_name)}, Model B is about ${roughMoney(r.mae_gap)} closer per home than Model A`
+      : `In ${place(r.borough_name)}, Model B is about ${roughMoney(-r.mae_gap)} further off per home than Model A`;
+  }
+  const last = rows[rows.length - 1];
+  const best = rows.slice(0, -1).filter((r) => r.mae_gap > 0).slice(0, 2).map((r) => place(r.borough_name));
+  if (!best.length) return "Model B is no better than Model A in any borough here";
+  const worst =
+    last.mae_gap <= 0
+      ? `does worse than Model A in ${place(last.borough_name)}`
+      : last.mae_gap < 0.05 * last.mae_a
+        ? `is hardly better than Model A in ${place(last.borough_name)}`
+        : `helps least in ${place(last.borough_name)}`;
+  return `Model B works best in ${listWords(best)}, and ${worst}`;
 }
 
 function Chart({ rows }) {
@@ -31,14 +44,16 @@ function Chart({ rows }) {
   useEffect(() => {
     if (!ref.current) return undefined;
     const y = rows.map((r) => r.borough_name); // already sorted by the gap
-    // customdata = [gap, n, mae_a, mae_b] for the hover text
-    const custom = rows.map((r) => [r.mae_gap, r.test_sale_count, r.mae_a, r.mae_b]);
+    // customdata = [gap, n, mae_a, mae_b, gap in words] for the hover text
+    const gapWords = (g) =>
+      `Model B is $${Math.round(Math.abs(g)).toLocaleString("en-US")} ${g > 0 ? "closer" : "further off"}`;
+    const custom = rows.map((r) => [r.mae_gap, r.test_sale_count, r.mae_a, r.mae_b, gapWords(r.mae_gap)]);
     const hover =
       "<b>%{y}</b><br>" +
-      "MAE, Model A: $%{customdata[2]:,.0f}<br>" +
-      "MAE, Model B: $%{customdata[3]:,.0f}<br>" +
-      "Gap, A − B: $%{customdata[0]:,.0f} (above 0 = Model B better)<br>" +
-      "n = %{customdata[1]:,} test sales<extra>%{fullData.name}</extra>";
+      "Model A is off by: $%{customdata[2]:,.0f} per home<br>" +
+      "Model B is off by: $%{customdata[3]:,.0f} per home<br>" +
+      "Gap: %{customdata[4]}<br>" +
+      "Home sales (n): %{customdata[1]:,}<extra>%{fullData.name}</extra>";
     const trace = (name, field, color) => ({
       type: "bar",
       orientation: "h",
@@ -50,8 +65,8 @@ function Chart({ rows }) {
       marker: { color },
     });
     const data = [
-      trace("Model A (citywide average)", "mae_a", GRAY),
-      trace("Model B (borough + building type average)", "mae_b", ACCENT),
+      trace("Model A: New York average", "mae_a", GRAY),
+      trace("Model B: similar homes, same borough", "mae_b", ACCENT),
     ];
     const layout = {
       barmode: "group",
@@ -62,7 +77,7 @@ function Chart({ rows }) {
       font: { family: "system-ui, -apple-system, sans-serif", size: 12, color: "#6b7280" },
       legend: { orientation: "h", x: 0, y: 1.12, traceorder: "normal" },
       xaxis: {
-        title: { text: "Mean absolute error per sale (lower is better)" },
+        title: { text: "How far off the guess is, per home, on average (shorter is better)" },
         rangemode: "tozero", // bars start at zero
         tickformat: "$.2s",
         gridcolor: "#e5e7eb",
@@ -93,9 +108,11 @@ export default function Dashboard({ dashboard, givens }) {
       <h1 style={{ fontSize: 22, margin: "4px 0 12px" }}>{loading && !rows.length ? "Loading…" : title(rows)}</h1>
       <Controls />
       {error && <pre style={{ color: "var(--dash-danger, crimson)", whiteSpace: "pre-wrap" }}>{error}</pre>}
-      <p style={{ color: "var(--dash-muted)", fontSize: 12 }}>
-        2023–2025 real sales. Sorted by the gap (MAE A − MAE B), biggest gain for Model B on top. Hover a bar for the
-        gap and n.
+      <p style={{ color: "var(--dash-muted)", fontSize: 13, lineHeight: 1.5 }}>
+        Homes only, real sales from 2023 to 2025. Model A guesses the New York average for every home; Model B
+        guesses the average for similar homes in the same borough. Bars show how far off each model is per home, on
+        average (shorter is better); the borough where Model B helps most is on top. Hover for the gap and the number
+        of home sales (n).
       </p>
       <div style={{ opacity: loading ? 0.5 : 1 }}>{rows.length > 0 && <Chart rows={rows} />}</div>
     </div>

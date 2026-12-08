@@ -1,37 +1,43 @@
 ##! experimental.givens
-// Model Evaluation Dashboard (Assignment 6), built with the Chapter 24 steps:
+// Model Evaluation Dashboard (Assignment 6), for someone who has never seen
+// the data. Built with the Chapter 24 steps:
 //
-//   DECIDE   The decision: should we price NYC properties with Model B (the
-//            2016–2022 average for the same borough + building type) instead
-//            of Model A (the 2016–2022 citywide average)?
-//   STACK    Top: KPI tiles that answer "which model is better overall?"
-//            (MAE, MAPE, % within 20%, each with the A–B gap and n).
-//            Middle: where does Model B win, and where does it struggle?
-//            (MAE by borough, MAE by building type, top 10 by test sales).
-//   MATCH    Comparing two numbers per group → paired horizontal bars that
-//            start at zero, sorted by the gap, so the winners sit on top and
-//            the losers at the bottom.
-//   CLARIFY  Action titles state the takeaway and are written from the data
-//            (so they stay true when a menu changes); Model A is neutral
-//            gray, Model B is the one accent color; every number shows n.
-//   VERIFY   With no menu picked, n = 153,529 test sales and MAE is
-//            $2,320,653 (A) vs $2,132,874 (B); both were re-checked straight
-//            from docs/nyc_eval.parquet with DuckDB.
+//   DECIDE   One question: can a simple formula guess what a New York HOME
+//            sells for, and which of the two formulas is better?
+//            Homes only (is_home): that is what a real estate agent prices.
+//   STACK    Question → two plain sentences → one answer box with live
+//            numbers → five real example sales → one chart (where Model B
+//            works best and worst, by borough) → what the numbers mean.
+//   MATCH    Two numbers per borough → paired horizontal bars from zero,
+//            sorted by the gap. Examples → a small table.
+//   CLARIFY  Plain words everywhere; the chart title states the takeaway and
+//            is written from the data. Model A gray, Model B one blue accent.
+//   VERIFY   Homes, no menu picked: n = 133,705; off by $1,428,703 (A) vs
+//            $948,711 (B); within 20%: 8.4% (A) vs 25.9% (B). Re-checked
+//            straight from docs/nyc_eval.parquet with DuckDB.
 //
-// The page is drawn by the sibling model_eval.jsx. Everything it shows comes
-// from this ONE query: the scorecard row for the tiles, and the two nested
-// tables for the charts, all under the same three menus.
+// The page is drawn by the sibling model_eval.jsx.
 import "../nyc.malloy"
 import "../givens.malloy"
 
-#" Model A (citywide average) vs. Model B (borough + building type average) on 2023–2025 real sales: overall error, and where Model B wins or struggles.
-# artifact { title="Model Evaluation: Model A vs. Model B" }
+#" Can a simple formula guess what a New York home sells for? Model A (the New York average) vs. Model B (the average for similar homes in the same borough), tested on 2023–2025 home sales.
+# artifact { title="Can a simple formula guess what a New York home sells for?" }
 query: model_eval is nyc_sales -> model_scorecard + {
   where:
+    is_home,
     borough_name ~ $BOROUGH,
-    building_class_category ~ $BUILDING_TYPE,
+    home_type ~ $HOME_TYPE,
     sale_year ~ $TEST_YEAR
-  nest:
-    mae_by_borough
-    mae_by_building_type
+  aggregate: bias_a, bias_b
+  nest: mae_by_borough
 }
+
+#" The same scorecard for ALL property (homes plus offices, stores, parking and so on), for the small note. The Type of home menu does not apply here.
+query: all_properties is nyc_sales -> model_scorecard + {
+  where:
+    borough_name ~ $BOROUGH,
+    sale_year ~ $TEST_YEAR
+}
+
+#" Five typical home sales (one per borough) with each model's guess. Fixed examples: the menus do not change them.
+query: example_homes is nyc_sales -> example_home_sales
