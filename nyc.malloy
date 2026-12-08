@@ -1,16 +1,55 @@
-#" NYC property sales from 2016 to 2025, one row per sale. A real sale is a sale of $10,000 or more.
-source: nyc_sales is duckdb.table('https://huggingface.co/datasets/Jonhjaltason/nyc-property-sales/resolve/main/nyc_zstd.parquet') extend {
-  rename: property_id is bbl
-  rename: building_class_category_raw is building_class_category
+##! experimental.access_modifiers
+##" NYC Department of Finance property sales, 2016–2025, with two price-estimate models (citywide average vs. borough + building type average) for checking how well each would price a property.
+
+#" One row per NYC property sale (2016–2025): real-sale counts and prices, plus how accurately Model A (citywide average) and Model B (borough + building type average) price real sales.
+#(agent) A real sale is a sale of $10,000 or more. Lower prices are mostly transfers (for example between family members), not market sales. Every price and accuracy measure already filters to real sales; only `sale_count` and `pct_real` count all sales.
+#(agent) Model accuracy is only measured on the test years 2023 to 2025. Both models were built from 2016–2022 real sales, so the accuracy measures (mae_*, mape_*, pct_within_20_*, bias_*) already filter to real test-year sales; filtering a query to 2016–2022 makes them empty, by design.
+#(agent) Model A always predicts the 2016–2022 citywide average real price. Model B predicts the 2016–2022 average real price for the sale's borough and building type, and uses Model A's price when that segment had fewer than 30 training sales. Lower MAE and MAPE are better; a higher pct_within_20 is better; bias above 0 means the model guesses too high.
+#(agent) To compare the models, put the _a and _b versions of a measure side by side, e.g. `aggregate: mae_a, mae_b`, or use the `model_comparison` view.
+source: nyc_sales is duckdb.table('docs/nyc_eval.parquet') include {
+  public:
+    #" Neighborhood name as the Department of Finance records it, e.g. "UPPER EAST SIDE (59-79)".
+    neighborhood
+    #" Street address of the property.
+    address
+    #" Five-digit ZIP code of the property.
+    zip_code
+    #" Year the building was built (0 when unknown).
+    year_built
+    #" Number of residential plus commercial units in the property.
+    total_units
+    #" Date the sale closed.
+    sale_date
+  internal:
+    #" Raw building class category text. 2016 rows have two spaces after the code; use the cleaned building_class_category instead.
+    building_class_category_raw is building_class_category
+  internal:
+    #" Borough code 1–5; use borough_name instead.
+    borough
+    #" Borough-block-lot property id.
+    bbl
+    #" Sale price in US dollars, including transfers under $10,000.
+    sale_price
+    #" 'train' for 2016–2022 sales, 'test' for 2023–2025 sales.
+    split
+    #" Model A prediction: the 2016–2022 citywide average real price (NULL for non-real sales).
+    pred_a
+    #" Model B prediction: the 2016–2022 average real price for the same borough and building type, or Model A's price if that segment had fewer than 30 training sales (NULL for non-real sales).
+    pred_b
+} extend {
   dimension:
-    #" Building class category with spacing cleaned up. The 2016 file uses two spaces after the code ("01  ONE FAMILY DWELLINGS"); later years use one.
+    #" Building class category with spacing cleaned up: any run of spaces becomes one space ("01  ONE FAMILY DWELLINGS" becomes "01 ONE FAMILY DWELLINGS").
+    # label="Building type"
     building_class_category is trim(replace(building_class_category_raw, r'\s+', ' '))
-    #" True when the sale price is $10,000 or more. Lower prices are mostly transfers, not market sales.
+    #" True when the sale price is $10,000 or more (a real sale).
     is_real_sale is sale_price >= 10000
     #" True for one-family homes (building class category starting with 01).
     is_one_family is building_class_category ~ '01%'
+    #" Calendar year of the sale.
     # number="0" label="Sale year"
     sale_year is year(sale_date)
+    #" True for the test years 2023–2025, the only years model accuracy is measured on.
+    is_test_year is split = 'test'
     #" The borough name, made from the borough code 1 to 5.
     # label="Borough"
     borough_name is
@@ -20,41 +59,91 @@ source: nyc_sales is duckdb.table('https://huggingface.co/datasets/Jonhjaltason/
       pick 'Queens' when borough = 4
       pick 'Staten Island' when borough = 5
       else 'Unknown'
+
+  internal dimension:
+    #" True for a real sale in a test year: the rows every accuracy measure uses.
+    is_scored is sale_price >= 10000 and split = 'test'
+    #" Model A absolute error in dollars: |sale_price − pred_a|.
+    abs_err_a is abs(sale_price - pred_a)
+    #" Model B absolute error in dollars: |sale_price − pred_b|.
+    abs_err_b is abs(sale_price - pred_b)
+
   measure:
-    #" All sales, including transfers under $10,000.
+    #" All sales, including transfers under $10,000: count of rows.
     # label="All sales"
     sale_count is count()
-    #" Number of real sales ($10,000 or more).
+    #" Number of real sales: count of rows where sale_price >= 10,000.
     # label="Real sales"
     real_sale_count is count() { where: is_real_sale }
+    #" Average real price: average of sale_price over rows where sale_price >= 10,000.
     # currency label="Average real price"
-    #" Average price of real sales.
     avg_real_price is sale_price.avg() { where: is_real_sale }
+    #" Total real value: sum of sale_price over rows where sale_price >= 10,000.
     # currency { scale=auto decimals=2 } label="Total real value"
-    #" Total value of all real sales.
     total_real_value is sale_price.sum() { where: is_real_sale }
+    #" Share of all sales that are real: real_sale_count / sale_count.
     # percent label="Share real"
-    #" Share of all sales that are real sales.
     pct_real is real_sale_count / sale_count
+    #" Number of sales the models are scored on: count of real sales (>= $10,000) in 2023–2025.
+    # label="Test sales"
+    test_sale_count is count() { where: is_scored }
+    #" Model A mean absolute error: average of |sale_price − pred_a| over real sales (>= $10,000) in 2023–2025.
+    # currency label="MAE, Model A"
+    mae_a is abs_err_a.avg() { where: is_scored }
+    #" Model B mean absolute error: average of |sale_price − pred_b| over real sales (>= $10,000) in 2023–2025.
+    # currency label="MAE, Model B"
+    mae_b is abs_err_b.avg() { where: is_scored }
+    #" Model A mean absolute percentage error: average of |sale_price − pred_a| / sale_price over real sales (>= $10,000) in 2023–2025.
+    # percent label="MAPE, Model A"
+    mape_a is avg(abs_err_a / sale_price) { where: is_scored }
+    #" Model B mean absolute percentage error: average of |sale_price − pred_b| / sale_price over real sales (>= $10,000) in 2023–2025.
+    # percent label="MAPE, Model B"
+    mape_b is avg(abs_err_b / sale_price) { where: is_scored }
+    #" Share of Model A guesses within 20% of the real price: count of real 2023–2025 sales with |sale_price − pred_a| <= 0.2 × sale_price, divided by test_sale_count.
+    # percent label="Within 20%, Model A"
+    pct_within_20_a is count() { where: is_scored and abs_err_a <= 0.2 * sale_price } / test_sale_count
+    #" Share of Model B guesses within 20% of the real price: count of real 2023–2025 sales with |sale_price − pred_b| <= 0.2 × sale_price, divided by test_sale_count.
+    # percent label="Within 20%, Model B"
+    pct_within_20_b is count() { where: is_scored and abs_err_b <= 0.2 * sale_price } / test_sale_count
+    #" Model A bias: average of (pred_a − sale_price) over real sales (>= $10,000) in 2023–2025. Above 0 means Model A guesses too high on average.
+    # currency label="Bias, Model A"
+    bias_a is avg(pred_a - sale_price) { where: is_scored }
+    #" Model B bias: average of (pred_b − sale_price) over real sales (>= $10,000) in 2023–2025. Above 0 means Model B guesses too high on average.
+    # currency label="Bias, Model B"
+    bias_b is avg(pred_b - sale_price) { where: is_scored }
+    #" How much lower Model B's MAE is than Model A's, in dollars: mae_a − mae_b. Above 0 means Model B is more accurate.
+    # currency label="MAE gap (A − B)"
+    mae_gap is mae_a - mae_b
+    #" How much lower Model B's MAPE is than Model A's, in percentage points: mape_a − mape_b. Above 0 means Model B is more accurate.
+    # percent label="MAPE gap (A − B)"
+    mape_gap is mape_a - mape_b
+    #" How many more of Model B's guesses land within 20% of the real price than Model A's: pct_within_20_b − pct_within_20_a. Above 0 means Model B is more accurate.
+    # percent label="Within-20% gap (B − A)"
+    pct_within_20_gap is pct_within_20_b - pct_within_20_a
+
   view:
+    #" Real sales per borough, most first.
     # bar_chart
     by_borough is {
       group_by: borough_name
       aggregate: real_sale_count
       order_by: real_sale_count desc
     }
+    #" Real sales per year, 2016–2025.
     # line_chart
     sales_by_year is {
       group_by: sale_year
       aggregate: real_sale_count
       order_by: sale_year
     }
+    #" Average real price per year, 2016–2025.
     # line_chart
     price_by_year is {
       group_by: sale_year
       aggregate: avg_real_price
       order_by: sale_year
     }
+    #" The 10 neighborhoods with the most real sales.
     # bar_chart
     top_neighborhoods is {
       # label="Neighborhood"
@@ -63,11 +152,63 @@ source: nyc_sales is duckdb.table('https://huggingface.co/datasets/Jonhjaltason/
       order_by: real_sale_count desc
       limit: 10
     }
+    #" The 10 most common building types, with how many of their sales are real.
     building_types is {
-      # label="Building type"
       group_by: building_class_category
       aggregate: sale_count, real_sale_count, pct_real
       order_by: sale_count desc
       limit: 10
+    }
+    #" Model A vs. Model B on 2023–2025 real sales: MAE, MAPE, share within 20% and bias, side by side.
+    model_comparison is {
+      aggregate:
+        test_sale_count
+        mae_a, mae_b
+        mape_a, mape_b
+        pct_within_20_a, pct_within_20_b
+        bias_a, bias_b
+    }
+    #" Model A vs. Model B accuracy in each borough (2023–2025 real sales).
+    accuracy_by_borough is {
+      group_by: borough_name
+      aggregate: test_sale_count, mae_a, mae_b, mape_a, mape_b, pct_within_20_a, pct_within_20_b
+      order_by: test_sale_count desc
+    }
+    #" Model A vs. Model B accuracy for the 15 building types with the most 2023–2025 real sales.
+    accuracy_by_building_type is {
+      group_by: building_class_category
+      aggregate: test_sale_count, mae_a, mae_b, mape_a, mape_b, pct_within_20_a, pct_within_20_b
+      order_by: test_sale_count desc
+      limit: 15
+    }
+    #" Model A vs. Model B scorecard on 2023–2025 real sales: MAE, MAPE and share within 20% for each model, the gap between them, and the number of test sales n. Used by the model_eval dashboard's KPI tiles.
+    model_scorecard is {
+      aggregate:
+        test_sale_count
+        mae_a, mae_b, mae_gap
+        mape_a, mape_b, mape_gap
+        pct_within_20_a, pct_within_20_b, pct_within_20_gap
+    }
+    #" MAE of Model A vs. Model B in each borough, with the gap (A − B) and n, sorted so the borough where Model B helps most comes first. Used by the model_eval, eval_vega, eval_react and eval_plotly dashboards.
+    mae_by_borough is {
+      group_by: borough_name
+      aggregate: test_sale_count, mae_a, mae_b, mae_gap
+      having: test_sale_count > 0
+      order_by: mae_gap desc
+    }
+    #" MAE of Model A vs. Model B for the 10 building types with the most 2023–2025 real sales, with the gap (A − B) and n.
+    mae_by_building_type is {
+      group_by: building_class_category
+      aggregate: test_sale_count, mae_a, mae_b, mae_gap
+      having: test_sale_count > 0
+      order_by: test_sale_count desc
+      limit: 10
+    }
+    #" Model A vs. Model B accuracy in each test year, 2023–2025.
+    accuracy_by_year is {
+      where: is_test_year
+      group_by: sale_year
+      aggregate: test_sale_count, mae_a, mae_b, mape_a, mape_b, pct_within_20_a, pct_within_20_b, bias_a, bias_b
+      order_by: sale_year
     }
 }

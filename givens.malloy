@@ -10,6 +10,8 @@ given:
   BUILDING_TYPE :: filter<string> is f''
   # label="Sale year" range_min=2016 range_max=2025
   SALE_YEAR :: filter<number> is f'[2016 to 2025]'
+  # label="Test year" range_min=2023 range_max=2025
+  TEST_YEAR :: filter<number> is f'[2023 to 2025]'
 
 // Options for the Borough menu (narrowed by the building type and year picks).
 query: borough_suggest is nyc_sales -> {

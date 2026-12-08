@@ -1,0 +1,37 @@
+##! experimental.givens
+// Model Evaluation Dashboard (Assignment 6), built with the Chapter 24 steps:
+//
+//   DECIDE   The decision: should we price NYC properties with Model B (the
+//            2016–2022 average for the same borough + building type) instead
+//            of Model A (the 2016–2022 citywide average)?
+//   STACK    Top: KPI tiles that answer "which model is better overall?"
+//            (MAE, MAPE, % within 20%, each with the A–B gap and n).
+//            Middle: where does Model B win, and where does it struggle?
+//            (MAE by borough, MAE by building type, top 10 by test sales).
+//   MATCH    Comparing two numbers per group → paired horizontal bars that
+//            start at zero, sorted by the gap, so the winners sit on top and
+//            the losers at the bottom.
+//   CLARIFY  Action titles state the takeaway and are written from the data
+//            (so they stay true when a menu changes); Model A is neutral
+//            gray, Model B is the one accent color; every number shows n.
+//   VERIFY   With no menu picked, n = 153,529 test sales and MAE is
+//            $2,320,653 (A) vs $2,132,874 (B); both were re-checked straight
+//            from docs/nyc_eval.parquet with DuckDB.
+//
+// The page is drawn by the sibling model_eval.jsx. Everything it shows comes
+// from this ONE query: the scorecard row for the tiles, and the two nested
+// tables for the charts, all under the same three menus.
+import "../nyc.malloy"
+import "../givens.malloy"
+
+#" Model A (citywide average) vs. Model B (borough + building type average) on 2023–2025 real sales: overall error, and where Model B wins or struggles.
+# artifact { title="Model Evaluation: Model A vs. Model B" }
+query: model_eval is nyc_sales -> model_scorecard + {
+  where:
+    borough_name ~ $BOROUGH,
+    building_class_category ~ $BUILDING_TYPE,
+    sale_year ~ $TEST_YEAR
+  nest:
+    mae_by_borough
+    mae_by_building_type
+}

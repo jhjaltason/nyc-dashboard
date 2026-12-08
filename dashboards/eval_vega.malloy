@@ -1,0 +1,17 @@
+##! experimental.givens
+// One of three builds of the SAME chart (eval_vega, eval_react, eval_plotly):
+// MAE of Model A vs. Model B by borough. All three run the same query, the
+// model's mae_by_borough view with the same three menus (borough, building
+// type, test year 2023–2025); only the drawing library differs. The chart is
+// drawn by the sibling eval_vega.jsx.
+import "../nyc.malloy"
+import "../givens.malloy"
+
+#" MAE of Model A vs. Model B by borough, 2023–2025 real sales (drawn with Vega-Lite).
+# artifact { title="MAE by borough — Vega-Lite" }
+query: eval_vega is nyc_sales -> mae_by_borough + {
+  where:
+    borough_name ~ $BOROUGH,
+    building_class_category ~ $BUILDING_TYPE,
+    sale_year ~ $TEST_YEAR
+}

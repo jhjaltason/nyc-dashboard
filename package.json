@@ -1,0 +1,15 @@
+{
+  "name": "nyc-dashboard",
+  "private": true,
+  "description": "NYC property sales Malloy dashboards. npm packages used by dashboard components (bundled by `malloyyo dashboard bundle`).",
+  "scripts": {
+    "predev": "npm install --no-audit --no-fund",
+    "dev": "malloyyo dashboard dev",
+    "prebundle": "npm install --no-audit --no-fund",
+    "bundle": "malloyyo dashboard bundle --no-serve",
+    "lint": "malloyyo lint"
+  },
+  "dependencies": {
+    "plotly.js-dist-min": "^4.3.1"
+  }
+}
